@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Palisades Tahoe — Multiplayer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      background: #0d1117;
+      color: #f0f3f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    }
+    .panel {
+      position: fixed;
+      background: rgba(13, 17, 23, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      backdrop-filter: blur(10px);
+      pointer-events: none;
+    }
+
+    /* First-page Name Entry Overlay */
+    #join-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 18, 30, 0.42);
+      backdrop-filter: blur(7px);
+      transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+    #join-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #join-card {
+      width: min(92vw, 390px);
+      padding: 28px 26px 24px;
+      background: rgba(13, 17, 23, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 18px;
+      text-align: center;
+    }
+    .join-kicker {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #38bdf8;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    #join-card h2 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+      color: #f8fafc;
+    }
+    #join-card p {
+      font-size: 13px;
+      color: #94a3b8;
+      line-height: 1.5;
+      margin-bottom: 20px;
+    }
+    #join-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #player-name-input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 500;
+      outline: none;
+    }
+    #player-name-input:focus {
+      border-color: #38bdf8;
+      background: rgba(255, 255, 255, 0.09);
+    }
+    #join-submit {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: none;
+      background: #0ea5e9;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    #join-submit:hover { background: #0284c7; }
+    .join-note {
+      margin-top: 14px;
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    /* Top-left HUD */
+    #hud {
+      top: 16px;
+      left: 16px;
+      padding: 12px 14px;
+      width: 292px;
+      font-size: 13px;
+      line-height: 1.45;
+      transition: border-color 0.25s ease;
+    }
+    #hud.tier-fire { border-color: rgba(249, 115, 22, 0.85); }
+    #hud.tier-rainbow { border-color: rgba(168, 85, 247, 0.85); }
+    #hud.tier-gold { border-color: rgba(250, 204, 21, 0.92); }
+    #hud h1 { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+    .muted { color: #9aa4b2; font-size: 12px; }
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .metric-val { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .metric-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #9aa4b2; }
+
+    #score-block {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .score-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    #score-val {
+      font-size: 22px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+    #hud.tier-fire #score-val { color: #fb923c; }
+    #hud.tier-rainbow #score-val { color: #e879f9; }
+    #hud.tier-gold #score-val { color: #facc15; }
+    #best-val { font-size: 11px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+    #fire-track {
+      position: relative;
+      margin-top: 6px;
+      height: 5px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.42);
+      z-index: 2;
+    }
+    #fire-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: #38bdf8;
+      transition: width 0.18s ease, background 0.2s ease;
+    }
+    #hud.tier-fire #fire-fill { background: #f97316; }
+    #hud.tier-rainbow #fire-fill { background: linear-gradient(90deg, #ef4444, #f59e0b, #22c55e, #3b82f6, #a855f7); }
+    #hud.tier-gold #fire-fill { background: linear-gradient(90deg, #f59e0b, #fde047, #f59e0b); }
+    .score-meta {
+      margin-top: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #9aa4b2;
+    }
+    #fire-status.t1 { color: #fb923c; font-weight: 700; }
+    #fire-status.t2 { color: #e879f9; font-weight: 700; }
+    #fire-status.t3 { color: #facc15; font-weight: 700; }
+
+    #run-row {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    #run-meta { display: flex; flex-direction: column; min-width: 0; }
+    #run-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e2e8f0; font-weight: 500; }
+    #surface-name { font-size: 10px; color: #94a3b8; }
+    .badges { display: flex; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+    .badge {
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.18);
+      color: #38bdf8;
+    }
+    .badge.patrol { background: rgba(220, 38, 38, 0.24); color: #fca5a5; }
+    .badge.subtle { background: rgba(255, 255, 255, 0.09); color: #cbd5e1; }
+    .badge.switch-on { background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
+    .badge.lofi-on { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; }
+    #audio-badge, #music-badge { pointer-events: auto; cursor: pointer; }
+
+    /* Top-right Playful Trail Map */
+    #minimap-panel {
+      top: 16px;
+      right: 16px;
+      padding: 10px;
+      pointer-events: auto;
+      user-select: none;
+    }
+    #minimap-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 11px;
+      color: #f8fafc;
+      font-weight: 700;
+    }
+    #minimap-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 2px 8px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    #minimap-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    #minimap-canvas {
+      display: block;
+      width: 272px;
+      height: auto;
+      border-radius: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      cursor: crosshair;
+      transition: width 0.15s ease;
+    }
+    #minimap-panel.expanded #minimap-canvas { width: 510px; }
+    #sector-bar {
+      margin-top: 7px;
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .sector-btn {
+      flex: 1 1 auto;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 3px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .sector-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+    #minimap-footer {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 10px;
+      color: #9aa4b2;
+    }
+    .legend-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .legend-dots { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+    .sym { display: inline-block; vertical-align: middle; margin-right: 3px; }
+    .sym-green { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+    .sym-blue { width: 7px; height: 7px; background: #3b82f6; }
+    .sym-blk { width: 6px; height: 6px; background: #1e293b; border: 1px solid #cbd5e1; transform: rotate(45deg); }
+    .sym-dbl {
+      width: 11px;
+      height: 5px;
+      background: linear-gradient(180deg, #0f172a 0%, #0f172a 32%, #facc15 32%, #facc15 68%, #0f172a 68%, #0f172a 100%);
+      border: 1px solid #64748b;
+    }
+    .sym-lift { width: 12px; height: 0; border-top: 2px dashed #ef4444; }
+
+    /* Bottom-right Live Leaderboard */
+    #leaderboard-panel {
+      bottom: 16px;
+      right: 16px;
+      width: 248px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    #lb-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 7px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #e2e8f0;
+    }
+    #online-count {
+      font-size: 10px;
+      font-weight: 600;
+      color: #38bdf8;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    #leaderboard-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 210px;
+      overflow: hidden;
+    }
+    .lb-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 6px;
+      border-radius: 7px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .lb-row.me {
+      background: rgba(56, 189, 248, 0.14);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .lb-rank {
+      width: 14px;
+      font-size: 11px;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+    }
+    .lb-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1.5px solid #ffffff;
+      flex-shrink: 0;
+    }
+    .lb-name {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lb-tier {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .lb-tier.fire { background: rgba(249, 115, 22, 0.25); color: #fb923c; }
+    .lb-tier.rainbow { background: rgba(168, 85, 247, 0.25); color: #e879f9; }
+    .lb-tier.gold { background: rgba(250, 204, 21, 0.25); color: #facc15; }
+    .lb-pts {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    #air-ticker {
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #f8fafc;
+      border-color: rgba(56, 189, 248, 0.65);
+      white-space: nowrap;
+      display: none;
+    }
+    #air-ticker.fire-air { border-color: rgba(249, 115, 22, 0.85); color: #fed7aa; }
+    #toast {
+      top: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 9px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      text-align: center;
+      display: none;
+    }
+    #toast.trick { border-color: rgba(56, 189, 248, 0.72); color: #e0f2fe; }
+    #toast.fire { border-color: rgba(249, 115, 22, 0.9); color: #ffedd5; }
+    #toast.rainbow { border-color: rgba(168, 85, 247, 0.9); color: #f5d0fe; }
+    #toast.gold { border-color: rgba(250, 204, 21, 0.95); color: #fef08a; }
+    #toast.crash { border-color: rgba(248, 113, 113, 0.8); color: #fecaca; }
+    #prompt {
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #f8fafc;
+      border-color: rgba(56, 189, 248, 0.6);
+      display: none;
+    }
+    #controls {
+      bottom: 16px;
+      left: 16px;
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.65;
+      color: #cbd5e1;
+    }
+    kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      margin-right: 3px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      color: #f8fafc;
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="join-overlay">
+    <div id="join-card">
+      <span class="join-kicker">Palisades Tahoe Live</span>
+      <h2>Drop Into Olympic Valley</h2>
+      <p>Enter your name to join the mountain. You'll get a random ski outfit automatically and compete on the live points leaderboard.</p>
+      <form id="join-form">
+        <input id="player-name-input" type="text" maxlength="18" placeholder="Enter your name..." autocomplete="off" required />
+        <button id="join-submit" type="submit">Drop In</button>
+      </form>
+      <div class="join-note">200k Fire · 500k Rainbows · 1M Gold Confetti · Crash resets points</div>
+    </div>
+  </div>
+
+  <div id="hud" class="panel">
+    <h1>Palisades Tahoe — Olympic Valley</h1>
+    <div id="stats" class="muted">Loading mountain...</div>
+    <div class="telemetry">
+      <div>
+        <div id="speed-val" class="metric-val">0</div>
+        <div class="metric-lbl">mph</div>
+      </div>
+      <div>
+        <div id="elev-val" class="metric-val">0</div>
+        <div class="metric-lbl">elev ft</div>
+      </div>
+      <div>
+        <div id="vert-val" class="metric-val">0</div>
+        <div class="metric-lbl">vert ft</div>
+      </div>
+    </div>
+
+    <div id="score-block">
+      <div class="score-top">
+        <span id="score-val">0</span>
+        <span id="best-val">Best 0</span>
+      </div>
+      <div id="fire-track">
+        <div class="tick" style="left:20%"></div>
+        <div class="tick" style="left:50%"></div>
+        <div id="fire-fill"></div>
+      </div>
+      <div class="score-meta">
+        <span id="fire-status">200k Fire · 500k Rainbow · 1M Gold</span>
+        <span id="fire-tier">1x Pts</span>
+      </div>
+    </div>
+
+    <div id="run-row">
+      <div id="run-meta">
+        <span id="run-name">Off-Piste</span>
+        <span id="surface-name">Powder</span>
+      </div>
+      <div class="badges">
+        <span id="stance-badge" class="badge subtle">Regular</span>
+        <span id="gear-badge" class="badge">Skis</span>
+        <span id="audio-badge" class="badge subtle" title="Click or press M">Sound</span>
+        <span id="music-badge" class="badge lofi-on" title="Click or press F">Lo-Fi: On (F)</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="minimap-panel" class="panel">
+    <div id="minimap-header">
+      <span>Palisades Trail Map</span>
+      <button id="minimap-btn" type="button">Expand (N)</button>
+    </div>
+    <canvas id="minimap-canvas" width="640" height="500"></canvas>
+    <div id="sector-bar">
+      <button class="sector-btn" data-sector="siberia" type="button">1 Siberia</button>
+      <button class="sector-btn" data-sector="highcamp" type="button">2 High Camp</button>
+      <button class="sector-btn" data-sector="goldcoast" type="button">3 Gold Coast</button>
+      <button class="sector-btn" data-sector="kt22" type="button">4 KT-22</button>
+      <button class="sector-btn" data-sector="village" type="button">5 Village</button>
+    </div>
+    <div id="minimap-footer">
+      <span id="minimap-hint">Click map to drop in</span>
+      <div class="legend-row">
+        <span class="legend-dots">
+          <span><i class="sym sym-green"></i>Green</span>
+          <span><i class="sym sym-blue"></i>Blue</span>
+          <span><i class="sym sym-blk"></i>Black</span>
+          <span><i class="sym sym-dbl"></i>2x Blk</span>
+          <span><i class="sym sym-lift"></i>Lift</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div id="leaderboard-panel" class="panel">
+    <div id="lb-header">
+      <span>Leaderboard</span>
+      <span id="online-count">1 online</span>
+    </div>
+    <div id="leaderboard-list"></div>
+  </div>
+
+  <div id="toast" class="panel"></div>
+  <div id="air-ticker" class="panel"></div>
+  <div id="prompt" class="panel"></div>
+
+  <div id="controls" class="panel">
+    <div><kbd>A</kbd><kbd>D</kbd> Carve / Spin &nbsp; <kbd>W</kbd><kbd>S</kbd> Throttle / Brake &amp; Flips &nbsp; <kbd>Space</kbd> Pop / Snowball &nbsp; <kbd>Shift</kbd> Grab</div>
+    <div><kbd>Tab</kbd> Switch Rider (Skis / Board / Patrol / Medic) &nbsp; <kbd>R</kbd> Revert 180 &nbsp; <kbd>E</kbd> Lift (6x) &nbsp; <kbd>F</kbd> Lo-Fi &nbsp; <kbd>M</kbd> Mute</div>
+    <div><kbd>1</kbd>-<kbd>5</kbd> Drop Sectors &nbsp; <kbd>T</kbd> Siberia Top &nbsp; <kbd>B</kbd> Village Base &nbsp; <kbd>N</kbd> Map Size &nbsp; <kbd>C</kbd> Free Cam</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

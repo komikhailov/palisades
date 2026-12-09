@@ -1,0 +1,22 @@
+{
+  "gridW": 502,
+  "gridH": 594,
+  "sizeX": 2503.56,
+  "sizeZ": 2964.93,
+  "originE": 738288.27,
+  "originN": 4341377.37,
+  "minElev": 1884.76,
+  "maxElev": 2459.92,
+  "verticalM": 575.16,
+  "vista": {
+    "gridW": 320,
+    "gridH": 320,
+    "sizeX": 64000.0,
+    "sizeZ": 64000.0,
+    "offsetX": 14000.0,
+    "offsetZ": 8000.0,
+    "lakeElevM": 1897.89,
+    "lakeY": 13.13,
+    "lakePixels": 12508
+  }
+}
